@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>Bayesian Boolean Network Inference with BBNI</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Bayesian Boolean Network Inference with
+BBNI</h1>
+
+
+
+<div id="overview" class="section level2">
+<h2>Overview</h2>
+<p>The <code>BBNI</code> (Bayesian Boolean Network Inference) package
+implements the Bayesian Boolean network inference algorithm of <a href="https://doi.org/10.1371/journal.pone.0115806">Han et
+al. (2014)</a> on binary gene-expression data. The package computes both
+the directed network topology (including root and non-root nodes) and
+the Boolean transition functions corresponding to each defined node.</p>
+<p>This approach deliberately attempts to compensate for biological
+noise and model uncertainty, two central priorities stated in <a href="https://doi.org/10.1371/journal.pone.0115806">Han et
+al. (2014)</a>. Employing a Metropolis-within-Gibbs Markov chain Monte
+Carlo (MCMC) process, the <code>BBNI</code> sampler is able to estimate
+the posterior distribution of valid directed acyclic graph (DAG)
+topologies and their corresponding Boolean logic functions.</p>
+<p>This vignette presents an example simulated workflow utilizing the
+package. That is, simulating a noisy time-series dataset from an initial
+topology and transition functions; running the implemented MCMC sampler;
+and lastly, running various evaluation tests to determine how well the
+algorithm recovered the original topology and Boolean functions.</p>
+</div>
+<div id="setup-and-simulation" class="section level2">
+<h2>Setup and simulation</h2>
+<p>First, we load the package:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(BBNI)</span></code></pre></div>
+<p>After setup, we will use the package’s simulation functions
+<code>GenerateNetwork</code> and <code>GenerateSample</code> (both
+exported). These will initialize a random, known network topology and
+the associated transition functions, then subsequently take a simulated
+time-series sample from it, respectively. Keeping a stored reference
+point allows for assessment of final recovery of both the edge structure
+and the Boolean transition functions.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">303</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>num_nodes <span class="ot">&lt;-</span> <span class="dv">20</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>sample_size <span class="ot">&lt;-</span> <span class="dv">80</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="co"># 1. Generate random DAG topology (T) and associated Boolean transition functions (F)</span></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>true_network <span class="ot">&lt;-</span> <span class="fu">GenerateNetwork</span>(<span class="at">num.node =</span> num_nodes)</span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a><span class="co"># 2. Set Beta prior hyperparameters. Root nodes use Beta(3, 3), defining a prior</span></span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="co">#    mean of 0.5 while also permitting node-specific variation. Final row specifies</span></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#    hyperparameters for the global noise parameter and satisfies beta1 &lt; beta2.</span></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a>prior_para <span class="ot">&lt;-</span> <span class="fu">matrix</span>(<span class="dv">3</span>, <span class="at">nrow =</span> num_nodes <span class="sc">+</span> <span class="dv">1</span>, <span class="at">ncol =</span> <span class="dv">2</span>)</span>
+<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a>prior_para[num_nodes <span class="sc">+</span> <span class="dv">1</span>, <span class="dv">1</span>] <span class="ot">&lt;-</span> <span class="dv">2</span></span>
+<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a>prior_para[num_nodes <span class="sc">+</span> <span class="dv">1</span>, <span class="dv">2</span>] <span class="ot">&lt;-</span> <span class="dv">100</span></span>
+<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a></span>
+<span id="cb2-15"><a href="#cb2-15" tabindex="-1"></a><span class="co"># Sample independent root node expression probabilities from Beta priors</span></span>
+<span id="cb2-16"><a href="#cb2-16" tabindex="-1"></a>para <span class="ot">&lt;-</span> <span class="fu">numeric</span>(num_nodes <span class="sc">+</span> <span class="dv">1</span>)</span>
+<span id="cb2-17"><a href="#cb2-17" tabindex="-1"></a><span class="cf">for</span> (i <span class="cf">in</span> <span class="dv">1</span><span class="sc">:</span>(num_nodes <span class="sc">+</span> <span class="dv">1</span>)) {</span>
+<span id="cb2-18"><a href="#cb2-18" tabindex="-1"></a>  para[i] <span class="ot">&lt;-</span> <span class="fu">rbeta</span>(<span class="dv">1</span>, prior_para[i, <span class="dv">1</span>], prior_para[i, <span class="dv">2</span>])</span>
+<span id="cb2-19"><a href="#cb2-19" tabindex="-1"></a>}</span>
+<span id="cb2-20"><a href="#cb2-20" tabindex="-1"></a><span class="co"># For simulation, fix the noise rate at 25% instead of the raw</span></span>
+<span id="cb2-21"><a href="#cb2-21" tabindex="-1"></a><span class="co"># Beta(2, 100) draw so we have clear benchmark for validation.</span></span>
+<span id="cb2-22"><a href="#cb2-22" tabindex="-1"></a>para[num_nodes <span class="sc">+</span> <span class="dv">1</span>] <span class="ot">&lt;-</span> <span class="fl">0.25</span></span>
+<span id="cb2-23"><a href="#cb2-23" tabindex="-1"></a></span>
+<span id="cb2-24"><a href="#cb2-24" tabindex="-1"></a><span class="co"># 3. Generate noise matrix and simulate observational dataset (G)</span></span>
+<span id="cb2-25"><a href="#cb2-25" tabindex="-1"></a>error_matrix <span class="ot">&lt;-</span> <span class="fu">matrix</span>(<span class="fu">rbinom</span>(num_nodes <span class="sc">*</span> sample_size, <span class="dv">1</span>, para[num_nodes <span class="sc">+</span> <span class="dv">1</span>]),</span>
+<span id="cb2-26"><a href="#cb2-26" tabindex="-1"></a>  <span class="at">nrow =</span> num_nodes, <span class="at">ncol =</span> sample_size</span>
+<span id="cb2-27"><a href="#cb2-27" tabindex="-1"></a>)</span>
+<span id="cb2-28"><a href="#cb2-28" tabindex="-1"></a>simulated_data <span class="ot">&lt;-</span> <span class="fu">GenerateSample</span>(</span>
+<span id="cb2-29"><a href="#cb2-29" tabindex="-1"></a>  <span class="at">trans_matrix =</span> true_network,</span>
+<span id="cb2-30"><a href="#cb2-30" tabindex="-1"></a>  <span class="at">num.node =</span> num_nodes,</span>
+<span id="cb2-31"><a href="#cb2-31" tabindex="-1"></a>  <span class="at">SampleSize =</span> sample_size,</span>
+<span id="cb2-32"><a href="#cb2-32" tabindex="-1"></a>  <span class="at">para =</span> para,</span>
+<span id="cb2-33"><a href="#cb2-33" tabindex="-1"></a>  <span class="at">error =</span> error_matrix</span>
+<span id="cb2-34"><a href="#cb2-34" tabindex="-1"></a>)</span></code></pre></div>
+<p><code>true_network</code> is a <code>num_nodes</code> x
+<code>num_nodes</code> matrix encoding both the DAG topology generated
+by <code>GenerateNetwork</code>:</p>
+<ul>
+<li>An entry of <code>0</code> at position <code>[i, j]</code> signifies
+that node <code>j</code> is not a parent of node <code>i</code>.</li>
+<li>A nonzero entry at <code>[i, j]</code> signifies that node
+<code>j</code> is a parent of node <code>i</code>; the integer value
+corresponds to the Boolean transition function defining that parent
+relation.</li>
+</ul>
+<p><code>simulated_data</code> is the simulated observed data matrix
+(<span class="math inline">\(G\)</span>): a <code>num_nodes</code> x
+<code>sample_size</code> binary matrix in which each row represents a
+gene/node and each column represents an observation. The matrix is
+simulated from the Boolean logic defined in <code>true_network</code>
+and then distorted using the simulated noise matrix
+(<code>error_matrix</code>).</p>
+<p>For real-world usage, <code>GeneData</code> must use the same format:
+an <code>n</code> x <code>m</code> binary matrix with rows corresponding
+to nodes, like genes, and columns corresponding to observations or
+sequenced time points. All entries must be recorded as binary (0/1)
+expression states.</p>
+</div>
+<div id="running-the-mcmc-sampler" class="section level2">
+<h2>Running the MCMC sampler</h2>
+<p>We next execute <code>run_bbni()</code> on the simulated data. The
+main arguments are:</p>
+<ul>
+<li><code>num_update</code> - total number of MCMC outer
+iterations.</li>
+<li><code>penalty</code> - structural-prior hyperparameter that
+penalizes graph density and complexity.</li>
+<li><code>prop.ratio</code> - mixing weight for the proposal
+distribution; specifically, the probability of selecting the empirical
+proposal rather than a uniform random move.</li>
+<li><code>prior_para</code> - hyperparameter matrix in which the first
+<code>n</code> rows define Beta prior parameters for root-node Bernoulli
+activation probabilities; row <code>n+1</code> sets the prior parameters
+for the global noise rate <span class="math inline">\(e\)</span>, with
+the required constraint <span class="math inline">\(\beta_1 &lt;
+\beta_2\)</span>.</li>
+</ul>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># Define MCMC and prior hyperparameters</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>num_update <span class="ot">&lt;-</span> <span class="dv">4000</span> <span class="co"># Total MCMC iterations</span></span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>penalty <span class="ot">&lt;-</span> <span class="fl">0.1</span> <span class="co"># Structural prior penalty for network complexity</span></span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>prop_ratio <span class="ot">&lt;-</span> <span class="fl">0.1</span> <span class="co"># Initial proposal mixture coefficient</span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>run_start <span class="ot">&lt;-</span> <span class="fu">Sys.time</span>()</span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>mcmc_results <span class="ot">&lt;-</span> <span class="fu">run_bbni</span>(</span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>  <span class="at">GeneData =</span> simulated_data,</span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>  <span class="at">num.node =</span> num_nodes,</span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>  <span class="at">SampleSize =</span> sample_size,</span>
+<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a>  <span class="at">prior_para =</span> prior_para,</span>
+<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a>  <span class="at">num_update =</span> num_update,</span>
+<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a>  <span class="at">penalty =</span> penalty,</span>
+<span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a>  <span class="at">prop.ratio =</span> prop_ratio</span>
+<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a>)</span>
+<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a>run_end <span class="ot">&lt;-</span> <span class="fu">Sys.time</span>()</span></code></pre></div>
+<p><code>run_bbni()</code> prints a diagnostic log for each node-level
+update, resulting in <code>num.node</code> <span class="math inline">\(\times\)</span> <code>num_update</code> lines in
+total. The summary with the essential values is printed below:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="fu">cat</span>(</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>  <span class="st">&quot;Sampler completed&quot;</span>, num_update, <span class="st">&quot;iterations (&quot;</span>,</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  num_nodes <span class="sc">*</span> num_update, <span class="st">&quot;node updates) in&quot;</span>,</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>  <span class="fu">round</span>(<span class="fu">as.numeric</span>(<span class="fu">difftime</span>(run_end, run_start, <span class="at">units =</span> <span class="st">&quot;mins&quot;</span>)), <span class="dv">2</span>), <span class="st">&quot;minutes</span><span class="sc">\n</span><span class="st">&quot;</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>)</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="co">#&gt; Sampler completed 4000 iterations ( 80000 node updates) in 30.51 minutes</span></span></code></pre></div>
+</div>
+<div id="analyzing-the-output" class="section level2">
+<h2>Analyzing the output</h2>
+<p><code>run_bbni()</code> returns a list containing the sampled path of
+the Markov chain:</p>
+<ul>
+<li><code>log_posterior</code> - numeric vector of log-posterior values
+stored after each node-level update.</li>
+<li><code>networks</code> - list of sampled transition-function
+matrices. Each element shares the same format as
+<code>true_network</code>.</li>
+</ul>
+<div id="convergence-trace-plot" class="section level3">
+<h3>Convergence: trace plot</h3>
+<p>A trace plot of the log-posterior over MCMC updates evaluates chain
+behavior. Given that we know the specific ground-truth network, we can
+further compute the log-posterior of the true network via the package’s
+internal <code>Error_LLH()</code> function and graph it as a reference
+baseline:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="co"># Evaluate log-posterior value of the true network</span></span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="co"># Call the unexported package function to compute a reference log-posterior</span></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="co"># for the ground-truth network.</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>true_logpost_raw <span class="ot">&lt;-</span> BBNI<span class="sc">:::</span><span class="fu">Error_LLH</span>(</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  <span class="at">TRFUM =</span> true_network, <span class="at">GeneData =</span> simulated_data,</span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>  <span class="at">SampleSize =</span> sample_size, <span class="at">num.node =</span> num_nodes,</span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>  <span class="at">prior_para =</span> prior_para, <span class="at">penalty =</span> penalty</span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>)</span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a><span class="co"># The log-posterior value is the last element of the first returned vector.</span></span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>true_logpost <span class="ot">&lt;-</span> true_logpost_raw[[<span class="dv">1</span>]][<span class="fu">length</span>(true_logpost_raw[[<span class="dv">1</span>]])]</span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a></span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a><span class="co"># Plot Markov chain trace against individual node-level updates.</span></span>
+<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a><span class="fu">plot</span>(mcmc_results<span class="sc">$</span>log_posterior,</span>
+<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a>  <span class="at">type =</span> <span class="st">&quot;l&quot;</span>,</span>
+<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a>  <span class="at">xlab =</span> <span class="st">&quot;MCMC Step (one per node update)&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;Log-Posterior&quot;</span>,</span>
+<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a>  <span class="at">main =</span> <span class="st">&quot;MCMC Trace Plot&quot;</span>,</span>
+<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a>  <span class="at">ylim =</span> <span class="fu">range</span>(<span class="fu">c</span>(mcmc_results<span class="sc">$</span>log_posterior, true_logpost))</span>
+<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a>)</span>
+<span id="cb5-19"><a href="#cb5-19" tabindex="-1"></a></span>
+<span id="cb5-20"><a href="#cb5-20" tabindex="-1"></a><span class="co"># Add true-network reference value.</span></span>
+<span id="cb5-21"><a href="#cb5-21" tabindex="-1"></a><span class="fu">abline</span>(<span class="at">h =</span> true_logpost, <span class="at">col =</span> <span class="st">&quot;firebrick&quot;</span>, <span class="at">lty =</span> <span class="dv">2</span>, <span class="at">lwd =</span> <span class="dv">2</span>)</span>
+<span id="cb5-22"><a href="#cb5-22" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">&quot;bottomright&quot;</span>,</span>
+<span id="cb5-23"><a href="#cb5-23" tabindex="-1"></a>  <span class="at">legend =</span> <span class="st">&quot;True network log-posterior&quot;</span>,</span>
+<span id="cb5-24"><a href="#cb5-24" tabindex="-1"></a>  <span class="at">col =</span> <span class="st">&quot;firebrick&quot;</span>, <span class="at">lty =</span> <span class="dv">2</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">bty =</span> <span class="st">&quot;n&quot;</span></span>
+<span id="cb5-25"><a href="#cb5-25" tabindex="-1"></a>)</span></code></pre></div>
+<div class="float">
+<img role="img" aria-label="plot of chunk trace-plot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAbAAAAEgCAMAAADi9tZbAAAA21BMVEUAAAAAACsAAFUAKysAK1UAK4AAVYAAVaorAAArACsrAFUrKwArKysrK1UrK4ArVYArVaorgIArgKorgNRVAABVACtVAFVVKwBVKytVK4BVVStVVVVVVapVgIBVgKpVgNRVqtRVqv+AKwCAKyuAK1WAVQCAVSuAVVWAVYCAgCuAgFWAqoCAqtSA1KqA1NSA1P+qVQCqVSuqgCuqgFWqqlWqqtSq1ICq1P+q/6qq/9Sq//+yIiLUgCvUgFXUqlXUqoDU1IDU/6rU////qlX/1ID/1Kr//6r//9T////TLe30AAAACXBIWXMAAAsSAAALEgHS3X78AAAPNUlEQVR4nO2dC3vbthWGYS+enGR109m5tN3WSN6t2VYpW5ekjtoukmLh//+i4U6ABEVQAGke+/uexJIA4pDGawCHEMDDOERK7K4vAOonACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmACMmQsD2C8Zm4nXL2NmG88+vGDv5rjXZlpCadRu/vZIHnszFm9Mb75xv50P8KhkiBkxW5kqR2Z0bFi3JtkQvYOxkGQJbMQA7WvvFyVM2V1V7thEsfr/ha1HDLcmm0O5cUBSHfHt++n73krFHImP/V/H6Xrz+55ydvNbH3V7J41bsUgP7WeT8aaOAJ9AeU6SAnX7PLkXX960go0CIqn/dlmxkgImKP/ukGtGZxiAb5Uo1qkt1XAhM58wALEuCzDtR/avTH0Wtb01FtyYbWWCm2ncCx040NoFmLrLe88+mBwy6xN35yT/FoaKZokvMkCDz4erkh8XZL3VgsWQj2yXKLnL/69+eipZlj9kyw0h+0MBEhymBbRXftYAFYBkSZG5W7Hfnl9uq77t+vWlJNoU8YJ+vHv33k8PRAHamiwBYMUkyW1nB25rTEU02hTxga/aM/3Kuu0T+b3apukSrABi6xCKSZETPJfGIyt1Wbn002cgDplvU6U3N6dCgAmDW6VD3CnA6jpUkI2pwxre1G+dospEHbP9WZMh+TrzR7v1bQfdLy8kHptz671RxNtvELubORAgYJAVgxARgxARgxARgxARgxARgxARgxARgxARgxARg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" alt="plot of chunk trace-plot" />
+<div class="figcaption">plot of chunk trace-plot</div>
+</div>
+<p>Note that the horizontal axis has units of node-level updates rather
+than outer MCMC iterations. The convergence of the log-posterior towards
+the baseline value is an indication of chain success. With statistical
+variation being inevitable, a perfect match with the true topology and
+Boolean functions is not expected from a single posterior sample.</p>
+</div>
+<div id="final-sampled-network" class="section level3">
+<h3>Final sampled network</h3>
+<p>The final sampled network can be outputted as follows:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>final_network <span class="ot">&lt;-</span> <span class="fu">tail</span>(mcmc_results<span class="sc">$</span>networks, <span class="dv">1</span>)[[<span class="dv">1</span>]]</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>final_network</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co">#&gt;       [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10] [,11] [,12] [,13] [,14] [,15] [,16] [,17] [,18] [,19] [,20]</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt;  [1,]    0    0    0    0    0    0    0    0    0    11     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt;  [2,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co">#&gt;  [3,]    0    0    0    0    0    0    0   11    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="co">#&gt;  [4,]    0    0    0    0    0    0   12    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="co">#&gt;  [5,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     6     0     0     0     0     6</span></span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="co">#&gt;  [6,]    0   12    0    0    0    0    0    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a><span class="co">#&gt;  [7,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     0    11     0     0     0     0</span></span>
+<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a><span class="co">#&gt;  [8,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a><span class="co">#&gt;  [9,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     0     0    12     0     0     0</span></span>
+<span id="cb6-13"><a href="#cb6-13" tabindex="-1"></a><span class="co">#&gt; [10,]    0    0    0    0    0    8    0    0    0     0     0     0     0     0     0     0     0     0     0     8</span></span>
+<span id="cb6-14"><a href="#cb6-14" tabindex="-1"></a><span class="co">#&gt; [11,]    0    0    0    0    0    0    3    3    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-15"><a href="#cb6-15" tabindex="-1"></a><span class="co">#&gt; [12,]    0    0    0    0    0    4    0    0    0     0     0     0     4     0     0     0     0     0     0     0</span></span>
+<span id="cb6-16"><a href="#cb6-16" tabindex="-1"></a><span class="co">#&gt; [13,]    5    0    0    0    0    0    0    0    0     0     0     0     0     0     5     0     0     0     0     0</span></span>
+<span id="cb6-17"><a href="#cb6-17" tabindex="-1"></a><span class="co">#&gt; [14,]   12    0    0    0    0    0    0    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-18"><a href="#cb6-18" tabindex="-1"></a><span class="co">#&gt; [15,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-19"><a href="#cb6-19" tabindex="-1"></a><span class="co">#&gt; [16,]    0    0    0    0    0    0    0    0    0     0     0     2     2     0     0     0     0     0     0     0</span></span>
+<span id="cb6-20"><a href="#cb6-20" tabindex="-1"></a><span class="co">#&gt; [17,]    0    0    0    0    0    0    0    0    0     0     0     0     0     0     0     0     0     0     0     0</span></span>
+<span id="cb6-21"><a href="#cb6-21" tabindex="-1"></a><span class="co">#&gt; [18,]    0    0    0    0    0    0    0    0    0     0     2     0     0     0     0     0     2     0     0     0</span></span>
+<span id="cb6-22"><a href="#cb6-22" tabindex="-1"></a><span class="co">#&gt; [19,]    0    0    0    0    0    0    0    0    0     0     0     0     0    12     0     0     0     0     0     0</span></span>
+<span id="cb6-23"><a href="#cb6-23" tabindex="-1"></a><span class="co">#&gt; [20,]    0    0    7    0    0    0    0    7    0     0     0     0     0     0     0     0     0     0     0     0</span></span></code></pre></div>
+</div>
+<div id="recovery-of-the-true-network" class="section level3">
+<h3>Recovery of the true network</h3>
+<p>As we know the true network, we can quantify the recovery by
+comparing the final sampled network with the true edge structure and
+Boolean transition functions:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>true_edges <span class="ot">&lt;-</span> true_network <span class="sc">&gt;</span> <span class="dv">0</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>final_edges <span class="ot">&lt;-</span> final_network <span class="sc">&gt;</span> <span class="dv">0</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>true_positive <span class="ot">&lt;-</span> <span class="fu">sum</span>(true_edges <span class="sc">&amp;</span> final_edges) <span class="co"># correctly recovered edges</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>false_positive <span class="ot">&lt;-</span> <span class="fu">sum</span>(<span class="sc">!</span>true_edges <span class="sc">&amp;</span> final_edges) <span class="co"># spurious edges</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>false_negative <span class="ot">&lt;-</span> <span class="fu">sum</span>(true_edges <span class="sc">&amp;</span> <span class="sc">!</span>final_edges) <span class="co"># missed true edges</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;True edges in the network:       &quot;</span>, <span class="fu">sum</span>(true_edges), <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co">#&gt; True edges in the network:        29</span></span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Correctly recovered edges:       &quot;</span>, true_positive, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a><span class="co">#&gt; Correctly recovered edges:        23</span></span>
+<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Spurious (false positive) edges: &quot;</span>, false_positive, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb7-13"><a href="#cb7-13" tabindex="-1"></a><span class="co">#&gt; Spurious (false positive) edges:  1</span></span>
+<span id="cb7-14"><a href="#cb7-14" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Missed (false negative) edges:   &quot;</span>, false_negative, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb7-15"><a href="#cb7-15" tabindex="-1"></a><span class="co">#&gt; Missed (false negative) edges:    6</span></span>
+<span id="cb7-16"><a href="#cb7-16" tabindex="-1"></a></span>
+<span id="cb7-17"><a href="#cb7-17" tabindex="-1"></a><span class="co"># Among the correctly-recovered edges, how many also got the right</span></span>
+<span id="cb7-18"><a href="#cb7-18" tabindex="-1"></a><span class="co"># Boolean function?</span></span>
+<span id="cb7-19"><a href="#cb7-19" tabindex="-1"></a>correct_function_final <span class="ot">&lt;-</span> <span class="fu">sum</span>(true_edges <span class="sc">&amp;</span> final_edges <span class="sc">&amp;</span> (true_network <span class="sc">==</span> final_network))</span>
+<span id="cb7-20"><a href="#cb7-20" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;...of which function also correct: &quot;</span>, correct_function_final, <span class="st">&quot;out of&quot;</span>, true_positive, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb7-21"><a href="#cb7-21" tabindex="-1"></a><span class="co">#&gt; ...of which function also correct:  20 out of 23</span></span></code></pre></div>
+<p>Once again, some deviation is reasonable because this comparison uses
+only one sample from the end of the Markov chain. A posterior summary
+across multiple samples may allow a more stable estimate.</p>
+</div>
+<div id="posterior-summarization-by-bayesian-model-averaging" class="section level3">
+<h3>Posterior summarization by Bayesian model averaging</h3>
+<p>Instead of relying on a single sampled network, we can summarize the
+posterior distribution by Bayesian model averaging (BMA) over several
+retained network samples. This allows calculation of posterior
+edge-inclusion probabilities, which are often more informative than a
+single end sample. In biological applications, reducing false-positive
+edges is particularly important, as each predicted interaction may
+warrant costly experimental validation.</p>
+<p>We first discard an initial burn-in period, here set to the first 75%
+of the recorded chain. This is to reduce the impact of unpredictability
+of the arbitrary starting structure. We then retain one network per
+outer iteration (every <code>num.node</code> node-level updates) to
+account for the strong statistical dependence of within-iteration
+samples. For each directed edge, the posterior inclusion probability is
+calculated as the fraction of retained samples in which that edge
+appears:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="co"># Set burn-in to 75%, determined by visual inspection of the trace plot above.</span></span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>burnin_cutoff <span class="ot">&lt;-</span> <span class="fu">round</span>(<span class="fl">0.75</span> <span class="sc">*</span> <span class="fu">length</span>(mcmc_results<span class="sc">$</span>log_posterior))</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="co"># Retain one sampled network per full outer iteration.</span></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>keep_idx <span class="ot">&lt;-</span> <span class="fu">seq</span>(burnin_cutoff <span class="sc">+</span> <span class="dv">1</span>, <span class="fu">length</span>(mcmc_results<span class="sc">$</span>log_posterior), <span class="at">by =</span> num_nodes)</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Post-burn-in, pruned samples retained:&quot;</span>, <span class="fu">length</span>(keep_idx), <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="co">#&gt; Post-burn-in, pruned samples retained: 1000</span></span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a></span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="co"># Estimate posterior edge-inclusion probabilities across retained samples.</span></span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a>edge_prob <span class="ot">&lt;-</span> <span class="fu">Reduce</span>(<span class="st">`</span><span class="at">+</span><span class="st">`</span>, <span class="fu">lapply</span>(mcmc_results<span class="sc">$</span>networks[keep_idx], <span class="cf">function</span>(m) (m <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="sc">*</span> <span class="dv">1</span>)) <span class="sc">/</span> <span class="fu">length</span>(keep_idx)</span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a>bma_edges <span class="ot">&lt;-</span> edge_prob <span class="sc">&gt;</span> <span class="fl">0.5</span> <span class="co"># classify an edge as present if its posterior probability exceeds 0.5</span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a></span>
+<span id="cb8-13"><a href="#cb8-13" tabindex="-1"></a>bma_tp <span class="ot">&lt;-</span> <span class="fu">sum</span>(true_edges <span class="sc">&amp;</span> bma_edges)</span>
+<span id="cb8-14"><a href="#cb8-14" tabindex="-1"></a>bma_fp <span class="ot">&lt;-</span> <span class="fu">sum</span>(<span class="sc">!</span>true_edges <span class="sc">&amp;</span> bma_edges)</span>
+<span id="cb8-15"><a href="#cb8-15" tabindex="-1"></a>bma_fn <span class="ot">&lt;-</span> <span class="fu">sum</span>(true_edges <span class="sc">&amp;</span> <span class="sc">!</span>bma_edges)</span>
+<span id="cb8-16"><a href="#cb8-16" tabindex="-1"></a></span>
+<span id="cb8-17"><a href="#cb8-17" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Correctly recovered edges:       &quot;</span>, bma_tp, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-18"><a href="#cb8-18" tabindex="-1"></a><span class="co">#&gt; Correctly recovered edges:        22</span></span>
+<span id="cb8-19"><a href="#cb8-19" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Spurious (false positive) edges: &quot;</span>, bma_fp, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-20"><a href="#cb8-20" tabindex="-1"></a><span class="co">#&gt; Spurious (false positive) edges:  0</span></span>
+<span id="cb8-21"><a href="#cb8-21" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Missed (false negative) edges:   &quot;</span>, bma_fn, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-22"><a href="#cb8-22" tabindex="-1"></a><span class="co">#&gt; Missed (false negative) edges:    7</span></span>
+<span id="cb8-23"><a href="#cb8-23" tabindex="-1"></a></span>
+<span id="cb8-24"><a href="#cb8-24" tabindex="-1"></a><span class="co"># To evaluate Boolean function accuracy, take the posterior mode (most frequently</span></span>
+<span id="cb8-25"><a href="#cb8-25" tabindex="-1"></a><span class="co"># sampled function code) for each matrix coordinate across the retained samples,</span></span>
+<span id="cb8-26"><a href="#cb8-26" tabindex="-1"></a><span class="co"># then construct a consensus network topology.</span></span>
+<span id="cb8-27"><a href="#cb8-27" tabindex="-1"></a>get_mode_nonzero <span class="ot">&lt;-</span> <span class="cf">function</span>(v) {</span>
+<span id="cb8-28"><a href="#cb8-28" tabindex="-1"></a>  nz <span class="ot">&lt;-</span> v[v <span class="sc">&gt;</span> <span class="dv">0</span>]</span>
+<span id="cb8-29"><a href="#cb8-29" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">length</span>(nz) <span class="sc">==</span> <span class="dv">0</span>) <span class="fu">return</span>(<span class="dv">0</span>)</span>
+<span id="cb8-30"><a href="#cb8-30" tabindex="-1"></a>  tab <span class="ot">&lt;-</span> <span class="fu">table</span>(nz)</span>
+<span id="cb8-31"><a href="#cb8-31" tabindex="-1"></a>  <span class="fu">as.numeric</span>(<span class="fu">names</span>(tab)[<span class="fu">which.max</span>(tab)])</span>
+<span id="cb8-32"><a href="#cb8-32" tabindex="-1"></a>}</span>
+<span id="cb8-33"><a href="#cb8-33" tabindex="-1"></a>sample_array <span class="ot">&lt;-</span> <span class="fu">simplify2array</span>(mcmc_results<span class="sc">$</span>networks[keep_idx])</span>
+<span id="cb8-34"><a href="#cb8-34" tabindex="-1"></a>bma_function <span class="ot">&lt;-</span> <span class="fu">apply</span>(sample_array, <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">2</span>), get_mode_nonzero)</span>
+<span id="cb8-35"><a href="#cb8-35" tabindex="-1"></a></span>
+<span id="cb8-36"><a href="#cb8-36" tabindex="-1"></a>bma_network <span class="ot">&lt;-</span> <span class="fu">matrix</span>(<span class="dv">0</span>, <span class="at">nrow =</span> num_nodes, <span class="at">ncol =</span> num_nodes)</span>
+<span id="cb8-37"><a href="#cb8-37" tabindex="-1"></a>bma_network[bma_edges] <span class="ot">&lt;-</span> bma_function[bma_edges]</span>
+<span id="cb8-38"><a href="#cb8-38" tabindex="-1"></a></span>
+<span id="cb8-39"><a href="#cb8-39" tabindex="-1"></a>correct_function_bma <span class="ot">&lt;-</span> <span class="fu">sum</span>(true_edges <span class="sc">&amp;</span> bma_edges <span class="sc">&amp;</span> (true_network <span class="sc">==</span> bma_network))</span>
+<span id="cb8-40"><a href="#cb8-40" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;...of which Boolean function also correct: &quot;</span>, correct_function_bma, <span class="st">&quot;out of&quot;</span>, bma_tp, <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-41"><a href="#cb8-41" tabindex="-1"></a><span class="co">#&gt; ...of which Boolean function also correct:  19 out of 22</span></span>
+<span id="cb8-42"><a href="#cb8-42" tabindex="-1"></a></span>
+<span id="cb8-43"><a href="#cb8-43" tabindex="-1"></a>missed_edge_idx <span class="ot">&lt;-</span> <span class="fu">which</span>(true_edges <span class="sc">&amp;</span> <span class="sc">!</span>final_edges)</span>
+<span id="cb8-44"><a href="#cb8-44" tabindex="-1"></a>fp_edge_idx <span class="ot">&lt;-</span> <span class="fu">which</span>(<span class="sc">!</span>true_edges <span class="sc">&amp;</span> final_edges)</span>
+<span id="cb8-45"><a href="#cb8-45" tabindex="-1"></a></span>
+<span id="cb8-46"><a href="#cb8-46" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Posterior probability of the missed true edge:&quot;</span>, edge_prob[missed_edge_idx], <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-47"><a href="#cb8-47" tabindex="-1"></a><span class="co">#&gt; Posterior probability of the missed true edge: 0.001 0.024 0.211 0.011 0.654 0.016</span></span>
+<span id="cb8-48"><a href="#cb8-48" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Posterior probability of the false-positive edge:&quot;</span>, edge_prob[fp_edge_idx], <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb8-49"><a href="#cb8-49" tabindex="-1"></a><span class="co">#&gt; Posterior probability of the false-positive edge: 0.358</span></span></code></pre></div>
+</div>
+<div id="visualizing-network-recovery" class="section level3">
+<h3>Visualizing network recovery</h3>
+<p>The following plot compares the true network, the final sampled
+network, and the BMA consensus network. Edges that are structurally
+correct but assigned the wrong Boolean function are marked differently
+from edges for which both the parent relation and function are correctly
+recovered:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="co"># Evaluate each matrix entry compared to the true network: correct absence,</span></span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="co"># fully correct edge, correct edge with wrong function, false positive,</span></span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="co"># or missed edge (false negative).</span></span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>classify_match <span class="ot">&lt;-</span> <span class="cf">function</span>(true_net, sample_net) {</span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>  true_e <span class="ot">&lt;-</span> true_net <span class="sc">&gt;</span> <span class="dv">0</span></span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>  samp_e <span class="ot">&lt;-</span> sample_net <span class="sc">&gt;</span> <span class="dv">0</span></span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a>  out <span class="ot">&lt;-</span> <span class="fu">matrix</span>(<span class="dv">0</span>, <span class="at">nrow =</span> <span class="fu">nrow</span>(true_net), <span class="at">ncol =</span> <span class="fu">ncol</span>(true_net))</span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a>  out[<span class="sc">!</span>true_e <span class="sc">&amp;</span> <span class="sc">!</span>samp_e] <span class="ot">&lt;-</span> <span class="dv">0</span>                              <span class="co"># correct absence</span></span>
+<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a>  out[true_e <span class="sc">&amp;</span> samp_e <span class="sc">&amp;</span> (true_net <span class="sc">==</span> sample_net)] <span class="ot">&lt;-</span> <span class="dv">1</span>      <span class="co"># edge + function correct</span></span>
+<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a>  out[true_e <span class="sc">&amp;</span> samp_e <span class="sc">&amp;</span> (true_net <span class="sc">!=</span> sample_net)] <span class="ot">&lt;-</span> <span class="dv">2</span>      <span class="co"># edge correct, function wrong</span></span>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a>  out[<span class="sc">!</span>true_e <span class="sc">&amp;</span> samp_e] <span class="ot">&lt;-</span> <span class="dv">3</span>                                <span class="co"># false positive</span></span>
+<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a>  out[true_e <span class="sc">&amp;</span> <span class="sc">!</span>samp_e] <span class="ot">&lt;-</span> <span class="dv">4</span>                                <span class="co"># missed (false negative)</span></span>
+<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a>  out</span>
+<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a>}</span>
+<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a></span>
+<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a>final_match <span class="ot">&lt;-</span> <span class="fu">classify_match</span>(true_network, final_network)</span>
+<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a>bma_match   <span class="ot">&lt;-</span> <span class="fu">classify_match</span>(true_network, bma_network)</span>
+<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a></span>
+<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a>match_cols   <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;white&quot;</span>, <span class="st">&quot;darkgreen&quot;</span>, <span class="st">&quot;orange&quot;</span>, <span class="st">&quot;firebrick&quot;</span>, <span class="st">&quot;gray70&quot;</span>)</span>
+<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a>match_breaks <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="sc">-</span><span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="fl">1.5</span>, <span class="fl">2.5</span>, <span class="fl">3.5</span>, <span class="fl">4.5</span>)</span>
+<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a>match_labels <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;Edge + function correct&quot;</span>, <span class="st">&quot;Edge correct, function wrong&quot;</span>,</span>
+<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a>                  <span class="st">&quot;False positive&quot;</span>, <span class="st">&quot;Missed edge&quot;</span>)</span>
+<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a></span>
+<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="fu">layout</span>(<span class="fu">matrix</span>(<span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">4</span>, <span class="dv">4</span>), <span class="at">nrow =</span> <span class="dv">2</span>, <span class="at">byrow =</span> <span class="cn">TRUE</span>), <span class="at">heights =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">1</span>))</span>
+<span id="cb9-25"><a href="#cb9-25" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">2</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">1</span>))</span>
+<span id="cb9-26"><a href="#cb9-26" tabindex="-1"></a><span class="fu">image</span>(true_edges <span class="sc">*</span> <span class="dv">1</span>, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">&quot;white&quot;</span>, <span class="st">&quot;steelblue4&quot;</span>), <span class="at">breaks =</span> <span class="fu">c</span>(<span class="sc">-</span><span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="fl">1.5</span>),</span>
+<span id="cb9-27"><a href="#cb9-27" tabindex="-1"></a>      <span class="at">axes =</span> <span class="cn">FALSE</span>, <span class="at">main =</span> <span class="st">&quot;True Network&quot;</span>)</span>
+<span id="cb9-28"><a href="#cb9-28" tabindex="-1"></a><span class="fu">image</span>(final_match, <span class="at">col =</span> match_cols, <span class="at">breaks =</span> match_breaks, <span class="at">axes =</span> <span class="cn">FALSE</span>, <span class="at">main =</span> <span class="st">&quot;Final Sample&quot;</span>)</span>
+<span id="cb9-29"><a href="#cb9-29" tabindex="-1"></a><span class="fu">image</span>(bma_match, <span class="at">col =</span> match_cols, <span class="at">breaks =</span> match_breaks, <span class="at">axes =</span> <span class="cn">FALSE</span>, <span class="at">main =</span> <span class="st">&quot;Model-Averaged&quot;</span>)</span>
+<span id="cb9-30"><a href="#cb9-30" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>))</span>
+<span id="cb9-31"><a href="#cb9-31" tabindex="-1"></a><span class="fu">plot.new</span>()</span>
+<span id="cb9-32"><a href="#cb9-32" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">&quot;center&quot;</span>, <span class="at">legend =</span> match_labels, <span class="at">fill =</span> match_cols[<span class="dv">2</span><span class="sc">:</span><span class="dv">5</span>], <span class="at">horiz =</span> <span class="cn">TRUE</span>, <span class="at">bty =</span> <span class="st">&quot;n&quot;</span>)</span></code></pre></div>
+<div class="float">
+<img role="img" aria-label="plot of chunk visualize-network" src="data:image/png;base64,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" alt="plot of chunk visualize-network" />
+<div class="figcaption">plot of chunk visualize-network</div>
+</div>
+</div>
+</div>
+<div id="application-to-real-world-biological-data" class="section level2">
+<h2>Application to real-world biological data</h2>
+<p>The workflow above uses simulated data so that the inferred network
+can be compared with a known ground truth. For empirical biological
+data, the same inference procedure can be applied with an expression
+matrix that is both binary and in the required <code>num.node</code> x
+<code>SampleSize</code> format. Since true topology is generally unknown
+in real applications, posterior edge-inclusion probabilities,
+convergence assessment, and biological plausibility should be emphasized
+over direct recovery metrics.</p>
+<p>The original study by <a href="https://doi.org/10.1371/journal.pone.0115806">Han et
+al. (2014)</a> applied the Bayesian Boolean network framework to yeast
+cell-cycle expression data and compared the inferred relationships with
+a reference cell-cycle network. A package-level empirical example can
+follow the same structure: load a binary expression matrix, run
+<code>run_bbni()</code>, examine trace behavior, summarize posterior
+edge probabilities, and interpret high-probability interactions in
+relation to existing biological knowledge.</p>
+<p>[PENDING]</p>
+</div>
+<div id="next-steps" class="section level2">
+<h2>Next steps</h2>
+<p>This vignette demonstrates the core <code>BBNI</code> workflow on
+simulated data. From here:</p>
+<ul>
+<li>See <code>?run_bbni</code>, <code>?GenerateNetwork</code>, and
+<code>?GenerateSample</code> for function-level documentation.</li>
+<li>This example runs 4000 iterations on a 20-node network. Larger
+networks, noisier data, or higher-precision posterior summaries may
+require significantly more iterations.</li>
+<li>For user-supplied expression data, format <code>GeneData</code> as a
+binary <code>num.node</code> x <code>SampleSize</code> matrix, as
+described above.</li>
+</ul>
+</div>
+<div id="session-information" class="section level2">
+<h2>Session information</h2>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="co">#&gt; R version 4.6.0 (2026-04-24 ucrt)</span></span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="co">#&gt; Platform: x86_64-w64-mingw32/x64</span></span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co">#&gt; Running under: Windows 11 x64 (build 28020)</span></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">#&gt; Matrix products: default</span></span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="co">#&gt;   LAPACK version 3.12.1</span></span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="co">#&gt; locale:</span></span>
+<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a><span class="co">#&gt; [1] LC_COLLATE=Spanish_Latin America.utf8  LC_CTYPE=Spanish_Latin America.utf8    LC_MONETARY=Spanish_Latin America.utf8</span></span>
+<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a><span class="co">#&gt; [4] LC_NUMERIC=C                           LC_TIME=Spanish_Latin America.utf8    </span></span>
+<span id="cb10-12"><a href="#cb10-12" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-13"><a href="#cb10-13" tabindex="-1"></a><span class="co">#&gt; time zone: America/Chicago</span></span>
+<span id="cb10-14"><a href="#cb10-14" tabindex="-1"></a><span class="co">#&gt; tzcode source: internal</span></span>
+<span id="cb10-15"><a href="#cb10-15" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-16"><a href="#cb10-16" tabindex="-1"></a><span class="co">#&gt; attached base packages:</span></span>
+<span id="cb10-17"><a href="#cb10-17" tabindex="-1"></a><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
+<span id="cb10-18"><a href="#cb10-18" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-19"><a href="#cb10-19" tabindex="-1"></a><span class="co">#&gt; other attached packages:</span></span>
+<span id="cb10-20"><a href="#cb10-20" tabindex="-1"></a><span class="co">#&gt; [1] BBNI_0.1.0</span></span>
+<span id="cb10-21"><a href="#cb10-21" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-22"><a href="#cb10-22" tabindex="-1"></a><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
+<span id="cb10-23"><a href="#cb10-23" tabindex="-1"></a><span class="co">#&gt;  [1] styler_1.11.0      bitops_1.0-9       xml2_1.5.2         digest_0.6.39      magrittr_2.0.5     evaluate_1.0.5    </span></span>
+<span id="cb10-24"><a href="#cb10-24" tabindex="-1"></a><span class="co">#&gt;  [7] pkgload_1.5.2      fastmap_1.2.0      R.oo_1.27.1        R.cache_0.17.0     rprojroot_2.1.1    processx_3.9.0    </span></span>
+<span id="cb10-25"><a href="#cb10-25" tabindex="-1"></a><span class="co">#&gt; [13] R.utils_2.13.0     pkgbuild_1.4.8     sessioninfo_1.2.4  backports_1.5.1    brio_1.1.5         rcmdcheck_1.4.0   </span></span>
+<span id="cb10-26"><a href="#cb10-26" tabindex="-1"></a><span class="co">#&gt; [19] purrr_1.2.2        lintr_3.3.0-1      codetools_0.2-20   cli_3.6.6          rlang_1.2.0        crayon_1.5.3      </span></span>
+<span id="cb10-27"><a href="#cb10-27" tabindex="-1"></a><span class="co">#&gt; [25] R.methodsS3_1.8.2  ellipsis_0.3.3     commonmark_2.0.0   remotes_2.5.0      withr_3.0.2        cachem_1.1.0      </span></span>
+<span id="cb10-28"><a href="#cb10-28" tabindex="-1"></a><span class="co">#&gt; [31] devtools_2.5.2     otel_0.2.0         hunspell_3.0.6     tools_4.6.0        memoise_2.0.1      curl_7.1.0        </span></span>
+<span id="cb10-29"><a href="#cb10-29" tabindex="-1"></a><span class="co">#&gt; [37] vctrs_0.7.3        cyclocomp_1.1.2    R6_2.6.1           lifecycle_1.0.5    fs_2.1.0           xopen_1.0.1       </span></span>
+<span id="cb10-30"><a href="#cb10-30" tabindex="-1"></a><span class="co">#&gt; [43] usethis_3.2.1      pkgconfig_2.0.3    desc_1.4.3         callr_3.7.6        rex_1.2.2          pillar_1.11.1     </span></span>
+<span id="cb10-31"><a href="#cb10-31" tabindex="-1"></a><span class="co">#&gt; [49] Rcpp_1.1.1-1.1     glue_1.8.1         xfun_0.58          tibble_3.3.1       rstudioapi_0.18.0  knitr_1.51        </span></span>
+<span id="cb10-32"><a href="#cb10-32" tabindex="-1"></a><span class="co">#&gt; [55] spelling_2.3.2     testthat_3.3.2     compiler_4.6.0     prettyunits_1.2.0  roxygen2_8.0.0     xmlparsedata_1.0.5</span></span></code></pre></div>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
