@@ -4,75 +4,89 @@
 #' from the joint posterior distribution of Directed Acyclic Graph (DAG) topologies (\eqn{T}{T}) and
 #' Boolean logic transition functions (\eqn{F}{F}). The algorithm iterates through individual
 #' network nodes and proposes parent set mutations (edge additions, removals, or swaps)
-#' paired with transition function reassignments to one of 14 candidate Boolean rules.
+#' paired with transition function reassignments to one of 14 candidate Boolean rules (stored as codes 1-12 in the transition matrix).
 #' Proposed states transitions are strictly verified to follow the DAG constraint and
 #' evaluated with a Metropolis-Hastings acceptance threshold using log-posterior values.
 #'
-#' @param GeneData A binary empirical observation matrix of the binary expression data (\eqn{G}{G}).
-#' @param num.node An integer representing the total number of network nodes.
-#' @param SampleSize An integer representing the total number of time points in the dataset.
-#' @param prior_para A matrix of Beta prior hyperparameters \eqn{\alpha}{\alpha} and \eqn{\beta}{\beta} for root node probabilities and the global noise parameter \eqn{e}{e}.
-#' @param num_update An integer representing the total number of MCMC iterations to perform.
-#' @param penalty A numeric value representing the structural prior probability per edge used to penalize network complexity \eqn{P(T)}{P(T)}.
-#' @param prop.ratio A numeric probability threshold used to decide whether to sample a move from the empirical proposal distribution or a uniform random distribution.
+#' @param GeneData A binary empirical observation matrix (\eqn{G}{G}), where rows represent individual network nodes (genes) and columns represent independent samples or sequential time points.
+#' @param num.node An integer representing the total number of network nodes. Defaults to \code{nrow(GeneData)} if not specified.)
+#' @param SampleSize An integer representing the total number of time points or independent samples in the dataset. Defaults to \code{ncol(GeneData)} if not specified.
+#' @param prior_para A matrix (with dimensions `(num.node + 1) x 2`) of Beta prior hyperparameters \eqn{\alpha}{\alpha} and \eqn{\beta}{\beta} for root node probabilities and the global noise parameter \eqn{e}{e}. Defaults to a flat prior if not specified.
+#' @param num_update An integer representing the total number of MCMC iterations to perform. Defaults to 4000 if not specified.
+#' @param penalty Structural-prior hyperparameter in \eqn{(0, 1]}{(0, 1]}. A value of \code{1} corresponds to a uniform prior over valid network topologies; values below \code{1} apply an edge-count penalty that favors sparser networks. Defaults to 0.1 if not specified.
+#' @param prop.ratio A numeric value between 0 and 1 giving the final probability of using the empirical proposal distribution after the first 10% of outer iterations. During the first 10% of outer iterations, the empirical proposal is used with probability 0.9. Defaults to 0.1.
 #' @param verbose Logical. If TRUE, prints verbose MCMC iteration progress to the console. Default is FALSE.
+#' @param timeseries Logical. If TRUE, the algorithm assumes a time-series dataset. If FALSE, the algorithm assumes independent samples. Default is TRUE.
+#' @param burn_in A numeric value between 0 and 1 representing the proportion of initial MCMC samples to discard as burn-in. Defaults to 0.7 if not specified.
 #'
-#' @return A list containing the full trajectory of the MCMC chain. Specifically, `networks` (a list of sampled transition function matrices) and `log_posterior` (a numeric vector of log-posterior scores for each iteration). These represent samples drawn from the marginal posterior distribution \eqn{P(T,F|G)}{P(T,F|G)} used for Bayesian model averaging.
+#' @details Posterior edge probabilities (`post_edge_prob`) are computed from one
+#' thinned sample per outer iteration (a full Gibbs sweep) after discarding
+#' `burn_in`, as designed in the original method paper.
+#'
+#' @return A list containing the full trajectory of the MCMC chain. Specifically, `networks` (a list of sampled transition function matrices) and `log_posterior` (a numeric vector of log-posterior scores for each iteration). These represent samples drawn from the marginal posterior distribution \eqn{P(T,F|G)}{P(T,F|G)} used for Bayesian model averaging. Additionally, the `post_edge_prob` (matrix of marginal posterior edge probabilities) and `burn_in` ratio are returned in the list.
 #'
 #' @examples
-#' \donttest{
-#'   # 1. Define network parameters
-#'   set.seed(235)
-#'   num_nodes <- 10
-#'   sample_size <- 50
+#' # 1. Define network parameters
+#' set.seed(235)
+#' num_nodes <- 8
+#' sample_size <- 50
 #'
-#'   # 2. Generate true network and simulate data
-#'   true_network <- GenerateNetwork(num.node = num_nodes)
+#' # 2. Generate true network and simulate data
+#' true_network <- GenerateNetwork(num.node = num_nodes)
 #'
-#'   # Set up Beta priors for root-node probabilities and the noise rate
-#'   prior_para <- matrix(3, nrow = num_nodes + 1, ncol = 2)
-#'   prior_para[num_nodes + 1, 1] <- 2
-#'   prior_para[num_nodes + 1, 2] <- 100
+#' # Set up Beta priors for root-node probabilities and the noise rate
+#' prior_para <- matrix(3, nrow = num_nodes + 1, ncol = 2)
+#' prior_para[num_nodes + 1, 1] <- 2
+#' prior_para[num_nodes + 1, 2] <- 100
 #'
-#'   # Simulate parameters
-#'   para <- numeric(num_nodes + 1)
-#'   for (i in 1:(num_nodes + 1)) {
-#'     para[i] <- stats::rbeta(1, prior_para[i, 1], prior_para[i, 2])
-#'   }
-#'   para[num_nodes + 1] <- 0.1 # Fixed noise rate for simulation
-#'
-#'   error_matrix <- matrix(stats::rbinom(num_nodes * sample_size, 1, para[num_nodes + 1]),
-#'     nrow = num_nodes, ncol = sample_size
-#'   )
-#'
-#'   dummy_data <- GenerateSample(
-#'     trans_matrix = true_network,
-#'     num.node = num_nodes,
-#'     SampleSize = sample_size,
-#'     para = para,
-#'     error = error_matrix
-#'   )
-#'
-#'   # 3. Run the MCMC sampler (silently)
-#'   mcmc_results <- run_bbni(
-#'     GeneData = dummy_data,
-#'     num.node = num_nodes,
-#'     SampleSize = sample_size,
-#'     prior_para = prior_para,
-#'     num_update = 100, # Scaled down for example speed
-#'     penalty = 0.1,
-#'     prop.ratio = 0.1
-#'   )
-#'
-#'   # 4. Inspect results
-#'   tail(mcmc_results$log_posterior)
+#' # Simulate parameters
+#' para <- numeric(num_nodes + 1)
+#' for (i in 1:(num_nodes + 1)) {
+#'   para[i] <- stats::rbeta(1, prior_para[i, 1], prior_para[i, 2])
 #' }
+#' para[num_nodes + 1] <- 0.1 # Fixed noise rate for simulation
+#'
+#' error_matrix <- matrix(stats::rbinom(num_nodes * sample_size, 1, para[num_nodes + 1]),
+#'   nrow = num_nodes, ncol = sample_size
+#' )
+#'
+#' dummy_data <- GenerateSample(
+#'   trans_matrix = true_network,
+#'   SampleSize = sample_size,
+#'   para = para,
+#'   error = error_matrix
+#' )
+#'
+#' # 3. Run the MCMC sampler (silently)
+#' mcmc_results <- run_bbni(
+#'   GeneData = dummy_data,
+#'   prior_para = prior_para,
+#'   num_update = 80, # Scaled down for example speed
+#'   prop.ratio = 0.1
+#' )
+#'
+#' # 4. Visualize results
+#' plot_bbni(mcmc_results, true_network = true_network, threshold = 0.5)
+#' plot_trace(mcmc_results)
 #'
 #' @importFrom stats runif
+#' @importFrom utils setTxtProgressBar txtProgressBar
 #' @export
-run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
-                     num_update, penalty, prop.ratio, verbose = FALSE) {
-  Candidate <- ProposalConstruction(GeneData, SampleSize) # create the proposal for generated data
+run_bbni <- function(GeneData, num.node = nrow(GeneData), SampleSize = ncol(GeneData), prior_para = NULL,
+                     num_update = 4000, penalty = 0.1, prop.ratio = 0.1, verbose = FALSE, timeseries = TRUE, burn_in = 0.7) {
+  # Generate flat priors if not provided by user
+  if (is.null(prior_para)) {
+    prior_para <- matrix(1, nrow = num.node + 1, ncol = 2)
+  }
+  # validate penalty: must be in (0, 1]
+  if (!is.numeric(penalty) || length(penalty) != 1 || penalty <= 0 || penalty > 1) {
+    stop("'penalty' must be a single numeric value in (0, 1]. Use penalty = 1 for a uniform topology prior.", call. = FALSE)
+  }
+  # validate prop.ratio
+  if (!is.numeric(prop.ratio) || length(prop.ratio) != 1 || prop.ratio < 0 || prop.ratio > 1) {
+    stop("'prop.ratio' must be a single numeric value in [0, 1].", call. = FALSE)
+  }
+  Candidate <- ProposalConstruction(GeneData, SampleSize, timeseries) # create the proposal for generated data
   prior.triplet <- Candidate[[1]]
   prior.pairwise <- Candidate[[2]]
 
@@ -92,14 +106,14 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
   Ancestor_Matrix <- list() # Matrix: Ancestor Matrix recording ancestor-offspring relations for the whole chain
   Trans_Func_Matrix <- list() # Matrix: Transition Function Matrix for the whole chain
   Sample_Matrix <- matrix(nrow = num.node * num_update + 1, ncol = num.node + 2)
-  Sample_Matrix[1, ] <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = trans_func_matrix)[[2]]
+  Sample_Matrix[1, ] <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = trans_func_matrix, timeseries = timeseries)[[2]]
   Incidence_Matrix[[1]] <- incid_matrix
   Ancestor_Matrix[[1]] <- ances_matrix
   Trans_Func_Matrix[[1]] <- trans_func_matrix
   num <- numeric()
   logpost <- numeric()
   all_logpost <- numeric()
-  aa <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = Trans_Func_Matrix[[1]])
+  aa <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = Trans_Func_Matrix[[1]], timeseries = timeseries)
   all_logpost[1] <- aa[[1]][length(aa[[1]])]
   logpost[1] <- all_logpost[1]
   n <- 1
@@ -107,20 +121,24 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
   iter <- 1
   jump_point <- numeric()
   jump_point[1] <- 1 # parameters for each chain
+  prop.ratio.final <- prop.ratio
+  if (verbose) {
+    # initialize progress bar
+    cat("Running BBNI MCMC Sampling...\n")
+    pb <- txtProgressBar(min = 0, max = num_update, style = 3)
+  }
   for (ii in 1:num_update) { # run ii full rounds, with each round of num.node times
     if (ii <= round(0.1 * num_update)) { # use adaptive ratio of using proposal information
       prop.ratio <- 0.1
+    } else {
+      prop.ratio <- 1 - prop.ratio.final
     }
-    if (ii > round(0.1 * num_update)) {
-      prop.ratio <- 0.9
-    }
-
+    
     update_order <- sample.int(num.node, num.node, replace = FALSE)
     for (k in seq_along(update_order)) { #   consider the updating node g_k
       if (verbose) {
-        cat("ii", ii, "th iteration is running", "\n")
-        cat("n=", n, "\n")
-        cat("all_logpost=", all_logpost[iter], "\n")
+        # update progress bar
+        setTxtProgressBar(pb, ii)
       }
       old <- n
       current_incid_matrix <- Incidence_Matrix[[iter]]
@@ -217,7 +235,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           add_one_prob <- 1 / length(legal_parent)
           prop_trans_func_prob <- 1 / 2 #  there are in all two types of boolean functions to choose for pairwise genes
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -310,7 +328,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           sample_two_prob <- 1 / choose(num_legal_parent, 2)
           prop_trans_func_prob <- 1 / 10
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -404,7 +422,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           add_one_prob <- 1 / length(legal_parent)
           prop_trans_func_prob <- 1 / 10 # there are 10 functions to choose
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -486,7 +504,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           swap_one_prob <- 1 / length(swap_candi)
           prop_trans_func_prob <- 1 / 2 #  new proposal transition function matrix
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -535,7 +553,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           prop_trans_func_matrix <- current_trans_func_matrix
           prop_trans_func_matrix[update_order[k], remove_one_node] <- 0
           prop_trans_func_prob <- 1
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -597,7 +615,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
             func_order <- current_trans_func_matrix[update_order[k], parent_of_update]
             prop_trans_func_matrix[update_order[k], parent_of_update] <- 0
             prop_trans_func_matrix[parent_of_update, update_order[k]] <- func_order
-            xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+            xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
             prop_sample <- xxx[[2]]
             prop_post <- xxx[[1]][length(xxx[[1]])]
 
@@ -652,7 +670,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
               if (length(parent_child) == 2) {
                 prop_trans_func_matrix[children, setdiff(parent_child, parent_of_update)] <- 10 + sample.int(2, 1)
               }
-              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
               prop_sample <- xxx[[2]]
               prop_post <- xxx[[1]][length(xxx[[1]])]
 
@@ -721,7 +739,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           swap_two_prob <- 1 / choose(length(swap_candi), 2)
           prop_trans_func_prob <- 1 / 10
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -805,7 +823,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           prop_trans_func_matrix[update_order[k], setdiff(parent_of_update, remove_one_node)] <- func_order
           prop_trans_func_prob <- 1 / 2
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -862,7 +880,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           prop_trans_func_matrix[update_order[k], remove_node[1]] <- 0
           prop_trans_func_matrix[update_order[k], remove_node[2]] <- 0
           prop_trans_func_prob <- 1
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -950,7 +968,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           swap_one_prob <- 1 / length(swap_candi) * 1 / 2
           prop_trans_func_prob <- 1 / 10
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -1054,7 +1072,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
           }
           swap_two_prob <- 1 / choose(length(swap_candi), 2)
           prop_trans_func_prob <- 1 / 10
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           prop_sample_prob <- numeric()
@@ -1122,7 +1140,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
               }
               prop_trans_func_matrix[sample.child, update_order[k]] <- func_order
               prop_trans_func_matrix[sample.child, setdiff(parent_of_update, sample.child)] <- func_order
-              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
               prop_sample <- xxx[[2]]
               prop_post <- xxx[[1]][length(xxx[[1]])]
 
@@ -1158,7 +1176,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
               prop_trans_func_matrix[update_order[k], reverse_pare] <- 0
               prop_trans_func_matrix[update_order[k], remain_pare] <- 10 + sample.int(2, 1)
               prop_trans_func_matrix[reverse_pare, update_order[k]] <- 10 + sample.int(2, 1)
-              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
               prop_sample <- xxx[[2]]
               prop_post <- xxx[[1]][length(xxx[[1]])]
 
@@ -1183,7 +1201,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
               func_order <- sample.int(10, 1)
               prop_trans_func_matrix[reverse_pare, update_order[k]] <- func_order
               prop_trans_func_matrix[reverse_pare, reverse_node_pare] <- func_order
-              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+              xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
               prop_sample <- xxx[[2]]
               prop_post <- xxx[[1]][length(xxx[[1]])]
 
@@ -1242,7 +1260,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
               prop_trans_func_matrix[update_order[k], parent_of_update[i]] <- func_order
             }
           }
-          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix)
+          xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = prop_trans_func_matrix, timeseries = timeseries)
           prop_sample <- xxx[[2]]
           prop_post <- xxx[[1]][length(xxx[[1]])]
           nume <- sum(prop_post)
@@ -1256,7 +1274,7 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
       }
       if (old == n) { # no update
         iter <- iter + 1
-        xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = current_trans_func_matrix)
+        xxx <- Error_LLH(GeneData = GeneData, SampleSize = SampleSize, num.node = num.node, prior_para = prior_para, penalty = penalty, TRFUM = current_trans_func_matrix, timeseries = timeseries)
         current_sample <- xxx[[2]]
         Sample_Matrix[iter, ] <- current_sample
         all_logpost[iter] <- xxx[[1]][length(xxx[[1]])]
@@ -1277,8 +1295,33 @@ run_bbni <- function(GeneData, num.node, SampleSize, prior_para,
       }
     } # end of updating
   } # end of num_update
+  # thin to one sample per completed outer iteration (a full Gibbs sweep)
+  keep_iter <- seq(floor(burn_in * num_update) + 1L, num_update)
+  post_samples <- Trans_Func_Matrix[num.node * keep_iter + 1L]
+  # calculate the posterior probability of each edge
+  post_edge_prob <- Reduce(`+`, lapply(post_samples, function(m) (m > 0) * 1)) / length(post_samples)
+  rownames(post_edge_prob) <- rownames(GeneData)
+  colnames(post_edge_prob) <- rownames(GeneData)
+  if (verbose) {
+    close(pb)
+    strong_edges <- sum(post_edge_prob > 0.5)
+    # print a clean summary block
+    cat("\n")
+    cat("=========================================\n")
+    cat("          BBNI Analysis Summary          \n")
+    cat("=========================================\n")
+    cat(sprintf("Nodes Analyzed:          %d\n", num.node))
+    cat(sprintf("Samples Processed:       %d\n", SampleSize))
+    cat(sprintf("MCMC Iterations:         %d\n", num_update))
+    cat(sprintf("Burn-in ratio:           %.2f\n", burn_in))
+    cat(sprintf("Final Log-Posterior:     %.3f\n", all_logpost[length(all_logpost)]))
+    cat(sprintf("Strong Edges (P > 0.5):  %d\n", strong_edges))
+    cat("=========================================\n")
+  }
   return(list(
     networks = Trans_Func_Matrix,
-    log_posterior = all_logpost
+    log_posterior = all_logpost,
+    post_edge_prob = post_edge_prob,
+    burn_in = burn_in
   ))
 }

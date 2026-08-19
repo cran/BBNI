@@ -9,19 +9,14 @@
 #' @returns A binary matrix of the same dimensions as `incid_matrix`. An entry of 1 at (i, k) indicates that node i is an ancestor of node k through one or more directed edges.
 #' @noRd
 update_ancestor_matrix <- function(incid_matrix) {
-  ances_matrix <- incid_matrix
-  for (ii in seq_len(nrow(ances_matrix))) {
-    for (i in seq_len(nrow(ances_matrix))) {
-      for (j in seq_len(ncol(ances_matrix))) {
-        for (k in seq_len(nrow(ances_matrix))) {
-          if (ances_matrix[i, j] == 1 && ances_matrix[j, k] == 1) {
-            ances_matrix[i, k] <- 1
-          }
-        }
-      }
-    }
+  n <- nrow(incid_matrix)
+  R <- incid_matrix
+  steps <- ceiling(log2(n))
+  for (s in seq_len(steps)) {
+    R <- (R %*% R + R) > 0
   }
-  return(ances_matrix)
+  storage.mode(R) <- "double"
+  return(R)
 }
 
 #' Check Ancestor Matrix for Cyclic Loops
@@ -36,11 +31,6 @@ update_ancestor_matrix <- function(incid_matrix) {
 #' @return An integer count of the number of nodes that are ancestors of themselves. A value greater than 0 indicates the proposed topology has cyclic loops and must be rejected.
 #' @noRd
 check_ances_matrix <- function(ances_matrix) {
-  loop <- 0
-  for (i in seq_len(nrow(ances_matrix))) {
-    if (ances_matrix[i, i] == 1) {
-      loop <- loop + 1
-    }
-  }
-  return(loop)
+  # vectorized
+  sum(diag(ances_matrix) == 1)
 }

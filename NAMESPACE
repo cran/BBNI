@@ -2,9 +2,24 @@
 
 export(GenerateNetwork)
 export(GenerateSample)
+export(plot_bbni)
+export(plot_network)
+export(plot_trace)
 export(run_bbni)
-importFrom(bitops,bitAnd)
-importFrom(bitops,bitOr)
-importFrom(bitops,bitXor)
-importFrom(stats,rbinom)
-importFrom(stats,runif)
+importFrom(graphics,
+  abline,
+  legend,
+  plot
+)
+importFrom(igraph,
+  graph_from_adjacency_matrix,
+  plot.igraph
+)
+importFrom(stats,
+  rbinom,
+  runif
+)
+importFrom(utils,
+  setTxtProgressBar,
+  txtProgressBar
+)
