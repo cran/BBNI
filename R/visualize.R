@@ -37,6 +37,13 @@ plot_bbni <- function(results, threshold = 0.5, node_names = NULL, true_network 
   if (!requireNamespace("igraph", quietly = TRUE)) {
     stop("Package \"igraph\" is required for plotting. Please install it.", call. = FALSE)
   }
+  # Validate parameters
+  if (!is.list(results) || (is.null(results$post_edge_prob) && is.null(results$networks))) {
+    stop("'results' must be a 'bbni' object returned by run_bbni().", call. = FALSE)
+  }
+  if (!is.numeric(threshold) || length(threshold) != 1 || threshold < 0 || threshold > 1) {
+    stop("'threshold' must be a single numeric value in [0, 1].", call. = FALSE)
+  }
   # Extract list of networks and calculate posterior probabilities (res)
   if (!is.null(results$post_edge_prob)) {
     res <- results$post_edge_prob
@@ -47,9 +54,19 @@ plot_bbni <- function(results, threshold = 0.5, node_names = NULL, true_network 
   }
   # Filter probability matrix based on threshold
   adj_matrix <- ifelse(res >= threshold, 1, 0)
-  # Assign node names if provided, otherwise default to N1, N2...
   num_nodes <- nrow(res)
-    if (is.null(node_names)) {
+
+  # Validate node_names and true_network BEFORE reaching dimnames
+  if (!is.null(node_names) && (!is.character(node_names) || length(node_names) != num_nodes)) {
+    stop(sprintf("'node_names' must be a character vector of length %d.", num_nodes), call. = FALSE)
+  }
+  if (!is.null(true_network) && (!is.matrix(true_network) ||
+                                 nrow(true_network) != num_nodes || ncol(true_network) != num_nodes)) {
+    stop(sprintf("'true_network' must be a square %d x %d matrix.", num_nodes, num_nodes), call. = FALSE)
+  }
+
+  # Assign node names if provided, otherwise default to N1, N2...
+  if (is.null(node_names)) {
     colnames(adj_matrix) <- rownames(adj_matrix) <- paste0("N", 1:num_nodes)
     vsize <- 12   # short N-labels: keep current look
     lcex  <- 0.7
@@ -152,6 +169,13 @@ plot_network <- function(trans_matrix, node_names = NULL, ...) {
   if (!requireNamespace("igraph", quietly = TRUE)) {
     stop("Package \"igraph\" is required for plotting. Please install it.", call. = FALSE)
   }
+  # Validate parameters
+  if (!is.matrix(trans_matrix) || nrow(trans_matrix) != ncol(trans_matrix)) {
+    stop("'trans_matrix' must be a square matrix.", call. = FALSE)
+  }
+  if (!is.null(node_names) && (!is.character(node_names) || length(node_names) != nrow(trans_matrix))) {
+    stop(sprintf("'node_names' must be a character vector of length %d.", nrow(trans_matrix)), call. = FALSE)
+  }
   adj_matrix <- (trans_matrix > 0) * 1
   num_nodes <- nrow(adj_matrix)
   if (is.null(node_names)) {
@@ -199,10 +223,17 @@ plot_network <- function(trans_matrix, node_names = NULL, ...) {
 #' @importFrom graphics plot abline legend
 #' @export
 plot_trace <- function(results, every = 1) {
+  # Validate parameters
+  if (!is.list(results) || !is.numeric(results$log_posterior)) {
+    stop("'results' must be a 'bbni' object returned by run_bbni().", call. = FALSE)
+  }
+  if (!is.numeric(every) || length(every) != 1 || every < 1 || every != round(every)) {
+    stop("'every' must be a single positive integer.", call. = FALSE)
+  }
   logpost <- results$log_posterior
   if (every > 1) logpost <- logpost[seq(1, length(logpost), by = every)]
   plot(logpost, type = "l", col = "darkblue",
-      xlab = if (every == 1) "Node-level update" else "Outer iteration", 
+      xlab = if (every == 1) "Node-level update" else "Outer iteration",
       ylab = "Log-Posterior",
       main = "MCMC Trace Plot",
       lwd = 1.5)
